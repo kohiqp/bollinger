@@ -41,22 +41,37 @@ jobs:
           test -s public/results.json
           test -s public/charts.json
 
-      # ⑥ ロリポップへFTPSで転送
-      - name: Upload JSON to Lolipop
+      # ---------------------------------------------------
+      # ⑥ HTTPSでロリポップへJSONを送信
+      # ---------------------------------------------------
+      #
+      # GitHub Secretsに保存したUPLOAD_TOKENを使用する。
+      #
+      # 送信ファイル：
+      #   public/results.json
+      #   public/charts.json
+      #
+      # 送信先：
+      #   https://englishwords.pya.jp/bollinger/upload.php
+      #
+      # FTPは使用しない。
+      # ---------------------------------------------------
+
+      - name: Upload JSON to Lolipop via HTTPS
+
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          UPLOAD_TOKEN: ${{ secrets.UPLOAD_TOKEN }}
 
         run: |
-          curl --fail --show-error --silent \
-            --ftp-ssl-reqd \
-            --user "$FTP_USER:$FTP_PASSWORD" \
-            --upload-file public/results.json \
-            "ftp://$FTP_HOST/bollinger/results.json"
+          # トークンが未設定なら実行を停止
+          test -n "$UPLOAD_TOKEN"
 
-          curl --fail --show-error --silent \
-            --ftp-ssl-reqd \
-            --user "$FTP_USER:$FTP_PASSWORD" \
-            --upload-file public/charts.json \
-            "ftp://$FTP_HOST/bollinger/charts.json"
+          # HTTPSで2つのJSONを送信
+          curl --fail-with-body --show-error --silent \
+            --retry 2 \
+            --retry-delay 5 \
+            -X POST \
+            -H "Authorization: Bearer $UPLOAD_TOKEN" \
+            -F "results=@public/results.json;type=application/json" \
+            -F "charts=@public/charts.json;type=application/json" \
+            "https://englishwords.pya.jp/bollinger/upload.php"
