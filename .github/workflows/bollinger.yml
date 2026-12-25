@@ -1,2 +1,62 @@
+# =========================================================
+# ボリンジャーバンド抽出アプリ
+# GitHub Actions 手動実行テスト
+# =========================================================
+
+name: Bollinger Scan
+
+# 手動実行のみ
 on:
   workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # ① GitHubのファイルを取得
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ② Python 3.12を準備
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # ③ Pythonライブラリをインストール
+      - name: Install libraries
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ④ ボリンジャーバンド抽出
+      - name: Run Bollinger scan
+        run: python bollinger_scan.py
+
+      # ⑤ JSONファイルの生成確認
+      - name: Check JSON files
+        run: |
+          test -s public/results.json
+          test -s public/charts.json
+
+      # ⑥ ロリポップへFTPSで転送
+      - name: Upload JSON to Lolipop
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+        run: |
+          curl --fail --show-error --silent \
+            --ftp-ssl-reqd \
+            --user "$FTP_USER:$FTP_PASSWORD" \
+            --upload-file public/results.json \
+            "ftp://$FTP_HOST/bollinger/results.json"
+
+          curl --fail --show-error --silent \
+            --ftp-ssl-reqd \
+            --user "$FTP_USER:$FTP_PASSWORD" \
+            --upload-file public/charts.json \
+            "ftp://$FTP_HOST/bollinger/charts.json"
